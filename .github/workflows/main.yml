@@ -18,8 +18,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses || true
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "platform-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -29,9 +38,10 @@ jobs:
       - name: Prepare game
         run: |
           mkdir -p app/src/main/assets/site
-          unzip -q "$(find . -maxdepth 1 -iname '*.zip' | head -1)" -d extracted
-          SITE=$(find extracted -name index.html -printf '%h\n' | head -1)
-          cp -r "$SITE"/. app/src/main/assets/site/
+          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -1)
+          unzip -q "$ZIP" -d extracted
+          SITE=$(dirname "$(find extracted -type f -name index.html -print -quit)")
+          cp -R "$SITE"/. app/src/main/assets/site/
 
       - name: Create Android project
         run: |
@@ -82,8 +92,7 @@ jobs:
               <uses-permission android:name="android.permission.INTERNET"/>
               <application
                   android:theme="@android:style/Theme.Material.Light.NoActionBar"
-                  android:label="Monkilla Royale"
-                  android:usesCleartextTraffic="true">
+                  android:label="Monkilla Royale">
                   <activity
                       android:name=".MainActivity"
                       android:exported="true">
@@ -103,18 +112,20 @@ jobs:
           import android.os.Bundle;
           import android.webkit.WebView;
           import android.webkit.WebSettings;
+          import android.webkit.WebChromeClient;
 
           public class MainActivity extends Activity {
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+
                   WebView web = new WebView(this);
                   WebSettings settings = web.getSettings();
                   settings.setJavaScriptEnabled(true);
                   settings.setDomStorageEnabled(true);
-                  settings.setAllowFileAccess(true);
                   settings.setMediaPlaybackRequiresUserGesture(false);
-                  web.setWebChromeClient(new android.webkit.WebChromeClient());
+
+                  web.setWebChromeClient(new WebChromeClient());
                   setContentView(web);
                   web.loadUrl("file:///android_asset/site/index.html");
               }
